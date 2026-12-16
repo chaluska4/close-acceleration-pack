@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const OUT = new URL("../public/capture/", import.meta.url).pathname;
+const OUT = process.env.CAPTURE_OUT ?? new URL("../public/capture/", import.meta.url).pathname;
 const exe = process.env.CHROMIUM_PATH ?? ["1259", "1223", "1208", "1193"]
   .map((v) => join(homedir(), `Library/Caches/ms-playwright/chromium-${v}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`))
   .find(existsSync);

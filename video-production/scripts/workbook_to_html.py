@@ -1,6 +1,6 @@
 """Faithful HTML render of the REAL downloaded workbook (no Excel needed).
 
-Reads public/capture/variance_analysis_revised.xlsx with openpyxl and renders
+Reads public/capture/ (or $CAPTURE_OUT) variance_analysis_revised.xlsx with openpyxl and renders
 the 'Variance Detail' sheet's header rows plus every December 2025 row using
 each cell's own value, number format, font weight/colour, fill and alignment.
 Nothing is typed in by hand: if the workbook changes, the render changes.
@@ -12,6 +12,7 @@ operating income is 107,859.17; exits non-zero if not.
 """
 import html
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ import openpyxl
 from openpyxl.utils import get_column_letter
 
 HERE = Path(__file__).resolve().parent.parent
-CAP = HERE / "public" / "capture"
+CAP = Path(os.environ["CAPTURE_OUT"]) if os.environ.get("CAPTURE_OUT") else HERE / "public" / "capture"
 WB = CAP / "variance_analysis_revised.xlsx"
 manifest = json.loads((CAP / "manifest.json").read_text())
 revised_run = manifest["facts"]["revisedRunId"]
