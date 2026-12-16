@@ -48,6 +48,9 @@ export interface RunState {
   failure: RunFailure | null;
   active: Report;
   comparison: ExampleComparison | null;
+  /** What the latest operation concerned: the selected file or a built-in
+   * example. Lets each page show only its own progress and failures. */
+  origin: "file" | "example" | null;
 }
 
 export type ExampleKind = "baseline" | "marketing";

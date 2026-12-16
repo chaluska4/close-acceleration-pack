@@ -1,63 +1,41 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { Route, HashRouter, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { RouteLoadingFallback } from "./components/RouteLoadingFallback";
+import { ToastProvider } from "./design/toast";
 import { ReportProvider } from "./lib/ReportContext";
 
-// Route-level code splitting: recharts (the largest dependency) only
-// loads when the Overview or Variance tab is actually visited, instead of
-// blocking the first paint for every tab.
+// Route-level code splitting: recharts (the largest dependency) loads only
+// with the Overview, not before the first paint of every page.
 const Overview = lazy(() => import("./pages/Overview").then((m) => ({ default: m.Overview })));
 const Variance = lazy(() => import("./pages/Variance").then((m) => ({ default: m.Variance })));
 const Close = lazy(() => import("./pages/Close").then((m) => ({ default: m.Close })));
 const Outputs = lazy(() => import("./pages/Outputs").then((m) => ({ default: m.Outputs })));
+const Import = lazy(() => import("./pages/Import").then((m) => ({ default: m.Import })));
+const Scenarios = lazy(() => import("./pages/Scenarios").then((m) => ({ default: m.Scenarios })));
 
-// HashRouter, not BrowserRouter: this is a static, single-command deploy
-// (any static host — Vercel, Netlify, GitHub Pages) with no server-side
-// routing configured, so a direct link to /variance must work without a
-// rewrite rule. Hash-based routes (/#/variance) always resolve to
-// index.html first, everywhere, with zero host configuration.
+const page = (el: ReactNode) => <Suspense fallback={<RouteLoadingFallback />}>{el}</Suspense>;
+
+// HashRouter, not BrowserRouter: a static, single-command deploy with no
+// server-side routing, so a direct link to #/variance works on any host.
 function App() {
   return (
     <ReportProvider>
-    <HashRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route
-            index
-            element={
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <Overview />
-              </Suspense>
-            }
-          />
-          <Route
-            path="variance"
-            element={
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <Variance />
-              </Suspense>
-            }
-          />
-          <Route
-            path="close"
-            element={
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <Close />
-              </Suspense>
-            }
-          />
-          <Route
-            path="outputs"
-            element={
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <Outputs />
-              </Suspense>
-            }
-          />
-        </Route>
-      </Routes>
-    </HashRouter>
+      <ToastProvider>
+        <HashRouter>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={page(<Overview />)} />
+              <Route path="variance" element={page(<Variance />)} />
+              <Route path="close" element={page(<Close />)} />
+              <Route path="outputs" element={page(<Outputs />)} />
+              <Route path="import" element={page(<Import />)} />
+              <Route path="scenarios" element={page(<Scenarios />)} />
+              <Route path="*" element={page(<Overview />)} />
+            </Route>
+          </Routes>
+        </HashRouter>
+      </ToastProvider>
     </ReportProvider>
   );
 }

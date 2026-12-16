@@ -42,11 +42,11 @@ import type { Preview } from "./api";
 
 type Action =
   | { type: "select"; file: File }
-  | { type: "busy"; phase: "checking" | "generating"; progress: string | null; fileStatus?: FileStatus }
+  | { type: "busy"; phase: "checking" | "generating"; progress: string | null; fileStatus?: FileStatus; origin: "file" | "example" }
   | { type: "progress"; progress: string }
   | { type: "checked"; preview: Preview }
   | { type: "generated"; report: Report; comparison: ExampleComparison | null }
-  | { type: "failed"; failure: RunFailure; phase: Phase; fileStatus?: FileStatus }
+  | { type: "failed"; failure: RunFailure; phase: Phase; fileStatus?: FileStatus; origin?: "file" }
   | { type: "cancelled" }
   | { type: "dismiss" }
   | { type: "clear_file" }
@@ -56,9 +56,9 @@ function reducer(state: RunState, action: Action): RunState {
   switch (action.type) {
     case "select":
       // A new file invalidates earlier validation and any earlier error.
-      return { ...state, phase: "selected", file: action.file, fileStatus: "selected", preview: null, failure: null, progress: null };
+      return { ...state, phase: "selected", file: action.file, fileStatus: "selected", preview: null, failure: null, progress: null, origin: "file" };
     case "busy":
-      return { ...state, phase: action.phase, progress: action.progress, failure: null, fileStatus: action.fileStatus ?? state.fileStatus };
+      return { ...state, phase: action.phase, progress: action.progress, failure: null, fileStatus: action.fileStatus ?? state.fileStatus, origin: action.origin };
     case "progress":
       return { ...state, progress: action.progress };
     case "checked":
@@ -77,7 +77,7 @@ function reducer(state: RunState, action: Action): RunState {
         fileStatus: action.report.kind === "upload" ? "generated" : state.fileStatus,
       };
     case "failed":
-      return { ...state, phase: action.phase, progress: null, failure: action.failure, fileStatus: action.fileStatus ?? state.fileStatus };
+      return { ...state, phase: action.phase, progress: null, failure: action.failure, fileStatus: action.fileStatus ?? state.fileStatus, origin: action.origin ?? state.origin };
     case "cancelled": {
       // Nothing on screen changes. A check that was cancelled may or may not
       // have reached the service, so the file is no longer called "not sent".
@@ -94,7 +94,7 @@ function reducer(state: RunState, action: Action): RunState {
     case "clear_file":
       return { ...state, phase: "idle", file: null, fileStatus: null, preview: null, failure: null, progress: null };
     case "reset":
-      return { phase: "idle", progress: null, file: null, fileStatus: null, preview: null, failure: null, active: action.sample, comparison: null };
+      return { phase: "idle", progress: null, file: null, fileStatus: null, preview: null, failure: null, active: action.sample, comparison: null, origin: null };
   }
 }
 
@@ -137,7 +137,7 @@ function checkFileLocally(file: File): string | null {
 
 const INITIAL: RunState = {
   phase: "idle", progress: null, file: null, fileStatus: null, preview: null, failure: null,
-  active: getSampleReport(), comparison: null,
+  active: getSampleReport(), comparison: null, origin: null,
 };
 
 export function ReportProvider({ children }: { children: ReactNode }) {
@@ -209,7 +209,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     const problem = checkFileLocally(file);
     if (problem) {
       dispatch({
-        type: "failed", phase: "selected",
+        type: "failed", phase: "selected", origin: "file",
         failure: { kind: "rejected", title: "That file can't be used", message: problem, issues: [], truncated: false, reference: null, retryable: false },
       });
     }
@@ -220,7 +220,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     if (!file || inFlight.current || checkFileLocally(file)) return;
     const { id, signal } = begin();
     lastAttempt.current = { kind: "check" };
-    dispatch({ type: "busy", phase: "checking", progress: "Sending the file to be checked…", fileStatus: "checking" });
+    dispatch({ type: "busy", phase: "checking", progress: "Sending the file to be checked…", fileStatus: "checking", origin: "file" });
     validateFile(file, file.name, signal)
       .then((preview) => {
         if (!isCurrent(id)) return;
@@ -235,7 +235,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     if (!file || !preview || inFlight.current) return;
     const { id, signal } = begin();
     lastAttempt.current = { kind: "generate" };
-    dispatch({ type: "busy", phase: "generating", progress: "Generating the reports…", fileStatus: "generating" });
+    dispatch({ type: "busy", phase: "generating", progress: "Generating the reports…", fileStatus: "generating", origin: "file" });
     generateReport(file, file.name, "upload", signal)
       .then((report) => installReport(report, null, id))
       .catch((e: unknown) => fail(id, e, "Couldn't generate the reports", "checked", "generate"));
@@ -246,7 +246,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     const { id, signal } = begin();
     lastAttempt.current = { kind: "example", example: kind };
     dispatch({
-      type: "busy", phase: "generating",
+      type: "busy", phase: "generating", origin: "example",
       progress: kind === "marketing" ? "Calculating the original example (1 of 2)…" : "Calculating the example…",
     });
 

@@ -6,7 +6,7 @@
 // note and variance payload. This module only phrases them in whole dollars,
 // so the headline, the cards and the tables use one convention.
 
-import { formatCurrency, formatExactWholeDollars } from "./format";
+import { formatCurrency, formatExactWholeDollars } from "./format.ts";
 import type { Report } from "./report";
 import type { Comparison, VarianceComparison, VarianceRow, WaterfallComponent } from "./types";
 
@@ -14,7 +14,7 @@ import type { Comparison, VarianceComparison, VarianceRow, WaterfallComponent } 
 export function displayLine(line: string): string {
   switch (line) {
     case "Revenue":
-      return "Sales";
+      return "Revenue";
     case "COGS":
       return "Cost of goods sold";
     case "Professional Services":
@@ -87,7 +87,7 @@ export function buildFinding(report: Report): Finding {
     const amount = formatCurrency(Math.abs(raw));
     const above = raw > 0;
     if (driver.line_item === "Revenue") {
-      sentences.push(`Sales were ${amount} ${above ? "above" : "below"} plan.`);
+      sentences.push(`Revenue was ${amount} ${above ? "above" : "below"} plan.`);
     } else if (driver.line_item === "COGS") {
       const contrast = (!above && ratio.actual_pct > ratio.budget_pct) || (above && ratio.actual_pct < ratio.budget_pct);
       sentences.push(
@@ -119,7 +119,7 @@ function aboveBelow(amount: number, benchmark: string): string {
   return `${formatCurrency(Math.abs(amount))} ${amount < 0 ? "below" : "above"} ${benchmark}`;
 }
 
-/** Profit impact of one bridge step, e.g. "Sales reduced operating income by $83,268". */
+/** Profit impact of one bridge step, e.g. "Revenue reduced operating income by $83,268". */
 export function impactPhrase(component: WaterfallComponent): string {
   const c = component.contribution ?? 0;
   const name = displayLine(component.line_item);
