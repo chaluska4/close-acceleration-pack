@@ -2,24 +2,30 @@
 
 @theme {
   /* Brand palette — matches the hex values used in the Excel workbooks
-     (close_pack/excel_export.py) so the web app and the deliverables read
+     (close_pack/excel_export.py); status text colors are slightly darker than the workbook fills so they meet WCAG AA contrast. The web app and the deliverables read
      as the same product, not two different brands. */
   --color-navy: #1f2a44;
   --color-navy-light: #334060;
-  --color-ink: #0b0b0b;
+  --color-ink: #101828;
   --color-ink-secondary: #52514e;
-  --color-ink-muted: #898781;
+  --color-ink-muted: #6b6964;
   --color-accent: #2d5fb0;
   --color-accent-light: #e8f0fb;
-  --color-good: #0ca30c;
+  --color-good: #0a7d0a;
   --color-good-bg: #e7f7e7;
-  --color-warning: #c97a00;
+  --color-warning: #945800;
   --color-warning-bg: #fff4e0;
-  --color-critical: #d03b3b;
+  --color-critical: #b92d2d;
   --color-critical-bg: #fdeaea;
   --color-surface: #ffffff;
-  --color-surface-muted: #f6f7f9;
+  --color-surface-muted: #f5f6f8;
   --color-border: #e3e6ea;
+
+  /* Masthead, matched lightly to colinhaluska.com. Champagne is an accent on
+     navy only; it is never a status color. */
+  --color-masthead: #080e19;
+  --color-champagne: #d6b477;
+  --color-masthead-ink: #d0d5dd;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -32,6 +38,40 @@ body {
   background-color: var(--color-surface-muted);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 16px;
+  /* Lining figures everywhere; tabular where numbers line up in columns. */
+  font-variant-numeric: lining-nums;
+}
+
+.tabular-nums,
+table td,
+table th {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Disclosure triangles: one consistent marker for <details> summaries. */
+details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary .disclosure-marker {
+  display: inline-block;
+  transition: transform 120ms ease-out;
+}
+details[open] > summary .disclosure-marker {
+  transform: rotate(90deg);
+}
+
+/* Brief highlight when a link jumps to a row or chart. */
+.jump-target {
+  animation: jump-highlight 1.6s ease-out 1;
+}
+@keyframes jump-highlight {
+  from { box-shadow: 0 0 0 3px var(--color-accent); }
+  to { box-shadow: 0 0 0 3px transparent; }
 }
 
 /* Visible focus ring for keyboard navigation, independent of Tailwind's

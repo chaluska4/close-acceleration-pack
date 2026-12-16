@@ -2,6 +2,7 @@ import { Suspense, lazy } from "react";
 import { Route, HashRouter, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { RouteLoadingFallback } from "./components/RouteLoadingFallback";
+import { ReportProvider } from "./lib/ReportContext";
 
 // Route-level code splitting: recharts (the largest dependency) only
 // loads when the Overview or Variance tab is actually visited, instead of
@@ -18,6 +19,7 @@ const Outputs = lazy(() => import("./pages/Outputs").then((m) => ({ default: m.O
 // index.html first, everywhere, with zero host configuration.
 function App() {
   return (
+    <ReportProvider>
     <HashRouter>
       <Routes>
         <Route element={<Layout />}>
@@ -56,6 +58,7 @@ function App() {
         </Route>
       </Routes>
     </HashRouter>
+    </ReportProvider>
   );
 }
 

@@ -1,5 +1,38 @@
 {
   "top_favorable": "COGS: $28K favorable to budget (-5.8%).",
   "top_unfavorable": "Revenue: $83K unfavorable to budget (-9.7%).",
-  "risk_action": "Revenue is unfavorable at $775K vs. Budget $859K. Review the shortfall by volume, product line, and channel to isolate the driver, and assess the impact on the current-quarter forecast."
+  "risk_action": "Revenue is unfavorable at $775K vs. Budget $859K. Review the shortfall by volume, product line, and channel to isolate the driver, and assess the impact on the current-quarter forecast.",
+  "management_note": {
+    "text": "December operating income missed budget by $58.5K. Revenue was $83.3K below plan. COGS was $27.5K below budget in dollars, but consumed 57.91% of sales versus 55.50% planned. Review product mix and unit costs with Procurement before revising the forecast.",
+    "headline": "December operating income missed budget by $58.5K.",
+    "sentences": [
+      "Revenue was $83.3K below plan.",
+      "COGS was $27.5K below budget in dollars, but consumed 57.91% of sales versus 55.50% planned."
+    ],
+    "next_step": "Review product mix and unit costs with Procurement before revising the forecast.",
+    "drivers": [
+      {
+        "line_item": "Revenue",
+        "contribution": -83268.43,
+        "contribution_label": "-$83K"
+      },
+      {
+        "line_item": "COGS",
+        "contribution": 27549.12,
+        "contribution_label": "$28K"
+      }
+    ],
+    "cogs_ratio": {
+      "actual_pct": 0.579072819417163,
+      "budget_pct": 0.5550000002329324,
+      "forecast_pct": 0.6308967008719722,
+      "vs_budget_bps": 240.72819184230676,
+      "vs_forecast_bps": -518.2388145480925,
+      "threshold_bps": 200,
+      "budget_triggered": true,
+      "forecast_triggered": false,
+      "triggered": true
+    },
+    "oi_variance": -58521.26
+  }
 }

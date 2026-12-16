@@ -7,6 +7,7 @@ export type KpiFormat = "currency" | "pct";
 export type Direction = "higher_is_better" | "lower_is_better";
 export type TargetKind = "budget" | "kpi_target";
 export type Comparison = "budget" | "forecast";
+export type ReportMode = "sample" | "generated";
 
 export interface Meta {
   product_name: string;
@@ -17,6 +18,10 @@ export interface Meta {
   data_disclosure: string;
   github_url: string;
   generated_at: string;
+  /** "sample" = the packaged demo; "generated" = a regenerated run. */
+  mode: ReportMode;
+  source: string;
+  run_id: string | null;
 }
 
 export interface KpiTrend {
@@ -55,10 +60,32 @@ export interface KpisPayload {
   series: KpiSeriesPoint[];
 }
 
+export interface CogsRatioEvidence {
+  actual_pct: number;
+  budget_pct: number;
+  forecast_pct: number;
+  vs_budget_bps: number;
+  vs_forecast_bps: number;
+  threshold_bps: number;
+  triggered: boolean;
+}
+
+/** A derived, quantified read of the reporting month (generated runs only). */
+export interface ManagementNote {
+  text: string;
+  headline: string;
+  sentences: string[];
+  next_step: string;
+  oi_variance: number;
+  drivers: { line_item: string; contribution: number; contribution_label: string }[];
+  cogs_ratio: CogsRatioEvidence;
+}
+
 export interface ManagementInsights {
   top_favorable: string;
   top_unfavorable: string;
   risk_action: string;
+  management_note?: ManagementNote;
 }
 
 export interface VarianceRow {
@@ -148,7 +175,7 @@ export interface CloseSummary {
   current_close_day: number;
 }
 
-export type ControlStatus = "Effective" | "Exception";
+export type ControlStatus = "Effective" | "Exception" | "Not assessed";
 export type ControlCategory = "Completeness" | "Accuracy" | "Authorization";
 
 export interface ControlRow {
@@ -170,9 +197,12 @@ export interface ControlsSummary {
   controls_total: number;
   controls_effective: number;
   controls_exception: number;
+  /** No evidence was supplied to test these; they are neither passed nor failed. */
+  controls_not_assessed: number;
 }
 
 export interface ClosePayload {
+  mode: ReportMode;
   period_label: string;
   summary: CloseSummary;
   calendar: CalendarTask[];

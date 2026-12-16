@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatCurrencyK, formatMonthShort } from "../../lib/format";
+import { formatCurrency, formatCurrencyK, formatMonthShort } from "../../lib/format";
 import type { KpiSeriesPoint } from "../../lib/types";
 import { CHART_COLORS, axisTickStyle, gridStroke, tooltipContentStyle } from "./chartTheme";
 
@@ -34,18 +34,19 @@ export function RevenueTrendChart({ series }: { series: KpiSeriesPoint[] }) {
         />
         <Tooltip
           contentStyle={tooltipContentStyle}
-          formatter={(value) => formatCurrencyK(Number(value))}
+          formatter={(value) => formatCurrency(Number(value))}
         />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Line type="monotone" dataKey="Actual" stroke={CHART_COLORS.actual} strokeWidth={2} dot={false} />
-        <Line type="monotone" dataKey="Budget" stroke={CHART_COLORS.budget} strokeWidth={2} dot={false} />
+        <Line type="monotone" dataKey="Actual" stroke={CHART_COLORS.actual} strokeWidth={2.5} dot={false} legendType="plainline" />
+        <Line type="monotone" dataKey="Budget" stroke={CHART_COLORS.budget} strokeWidth={2} strokeDasharray="8 4" dot={false} legendType="plainline" />
         <Line
           type="monotone"
           dataKey="Forecast"
           stroke={CHART_COLORS.forecast}
           strokeWidth={2}
-          strokeDasharray="5 4"
+          strokeDasharray="2 3"
           dot={false}
+          legendType="plainline"
         />
       </LineChart>
     </ResponsiveContainer>

@@ -13,34 +13,37 @@ function groupByDay(tasks: CalendarTask[]): Map<number, CalendarTask[]> {
 
 export function CalendarTimeline({ tasks, currentDay }: { tasks: CalendarTask[]; currentDay: number }) {
   const days = Array.from(groupByDay(tasks).entries()).sort(([a], [b]) => a - b);
+  const firstDay = days[0]?.[0];
 
   return (
-    <ol className="flex flex-col gap-6">
-      {days.map(([day, dayTasks]) => (
-        <li key={day}>
-          <div className="mb-2 flex items-center gap-2">
-            <span
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-                day === currentDay
-                  ? "bg-[var(--color-navy)] text-white"
-                  : "bg-[var(--color-surface-muted)] text-[var(--color-ink-secondary)]"
-              }`}
-              aria-hidden="true"
-            >
-              {day}
-            </span>
-            <h3 className="text-sm font-semibold text-[var(--color-navy)]">
-              Day {day}
-              {day === currentDay ? <span className="ml-2 text-xs font-normal text-[var(--color-accent)]">— current</span> : null}
-            </h3>
-          </div>
-          <ul className="flex flex-col gap-3 border-l-2 border-[var(--color-border)] pl-5">
-            {dayTasks.map((task) => (
-              <TaskRow key={task.task_id} task={task} />
-            ))}
-          </ul>
-        </li>
-      ))}
+    <ol className="flex flex-col gap-3">
+      {days.map(([day, dayTasks]) => {
+        const flagged = dayTasks.filter((t) => t.status === "Exception" || t.status === "Blocked").length;
+        const done = dayTasks.filter((t) => t.status === "Complete").length;
+        const open = flagged > 0 || day === currentDay || (currentDay === 0 && day === firstDay);
+        return (
+          <li key={day}>
+            <details open={open} className="rounded-lg border border-[var(--color-border)]">
+              <summary className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                <span className="disclosure-marker text-[var(--color-ink-muted)]" aria-hidden="true">›</span>
+                <span className="text-[15px] font-semibold text-[var(--color-navy)]">
+                  Day {day}
+                  {day === currentDay ? <span className="ml-2 text-sm font-normal text-[var(--color-accent)]">current</span> : null}
+                </span>
+                <span className="text-sm text-[var(--color-ink-secondary)]">
+                  {dayTasks.length} task{dayTasks.length === 1 ? "" : "s"} · {done} complete
+                  {flagged > 0 ? ` · ${flagged} need${flagged === 1 ? "s" : ""} attention` : ""}
+                </span>
+              </summary>
+              <ul className="flex flex-col gap-3 border-t border-[var(--color-border)] p-3 sm:p-4">
+                {dayTasks.map((task) => (
+                  <TaskRow key={task.task_id} task={task} />
+                ))}
+              </ul>
+            </details>
+          </li>
+        );
+      })}
     </ol>
   );
 }

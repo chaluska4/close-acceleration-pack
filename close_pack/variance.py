@@ -12,9 +12,11 @@ pandas DataFrames/dicts. All presentation lives in excel_export.py.
 
 import calendar
 import sqlite3
+from fractions import Fraction
 from pathlib import Path
 from typing import Union
 
+import numpy as np
 import pandas as pd
 
 # Lines where a HIGHER actual than plan is favorable (revenue-like).
@@ -66,8 +68,41 @@ def load_pnl(db_path: Union[str, Path]) -> pd.DataFrame:
     finally:
         conn.close()
 
+    check_key_sets(actual, budget, forecast)
     pnl = actual.merge(budget, on=["month", "line_item"]).merge(forecast, on=["month", "line_item"])
     return add_subtotals(pnl)
+
+
+RAW_LINES = ["Revenue", "COGS"] + OPEX_LINES
+
+
+def check_key_sets(actual: pd.DataFrame, budget: pd.DataFrame, forecast: pd.DataFrame) -> None:
+    """Validate the ENTIRE (month, line_item) key set of all three scenario
+    tables BEFORE any inner merge. An inner merge silently drops any key
+    missing from one side, which would turn a data-loading defect into a
+    quietly smaller (and still plausible-looking) P&L. Raises ValueError on
+    duplicate keys, scenarios whose key sets differ, an unknown line item,
+    or a month that lacks one of the seven raw P&L lines."""
+    frames = {"actual": actual, "budget": budget, "forecast": forecast}
+    key_sets = {}
+    for name, df in frames.items():
+        if df.duplicated(subset=["month", "line_item"]).any():
+            raise ValueError(f"{name}: duplicate (month, line_item) records")
+        key_sets[name] = set(zip(df["month"], df["line_item"]))
+    reference = key_sets["actual"]
+    for name in ("budget", "forecast"):
+        if key_sets[name] != reference:
+            raise ValueError(
+                f"{name} and actual do not cover the same (month, line_item) keys "
+                f"({len(key_sets[name] ^ reference)} differ)"
+            )
+    unknown = {line for _, line in reference} - set(RAW_LINES)
+    if unknown:
+        raise ValueError("unknown P&L line item in the loaded data")
+    months = {m for m, _ in reference}
+    for month in months:
+        if {line for m, line in reference if m == month} != set(RAW_LINES):
+            raise ValueError(f"{month}: not all seven P&L lines are present")
 
 
 def add_subtotals(pnl_df: pd.DataFrame) -> pd.DataFrame:
@@ -117,17 +152,31 @@ def compute_variance(
     is_profit_metric = df["line_item"].isin(REVENUE_LIKE_LINES)
     sign = is_profit_metric.map({True: 1.0, False: -1.0})
 
+    # All materiality tests run on integer cents. Float subtraction of
+    # cent-denominated amounts can land a hair either side of an exact
+    # boundary (e.g. 25,000.33 - 15,000.33 = 10000.000000000002), which
+    # would flag, or miss, a variance of exactly $10,000 or exactly 5%.
+    actual_c = (df["actual"] * 100).round().astype("int64")
+    abs_threshold_c = int(round(threshold_abs * 100))
+    pct_threshold = Fraction(threshold_pct).limit_denominator(1_000_000)
+    floor_c = int(round(IMMATERIAL_DENOMINATOR * 100))
+
     for compare in ("budget", "forecast"):
-        raw_variance = df["actual"] - df[compare]
-        sign_flip = is_profit_metric & (df["actual"] * df[compare] < 0)
-        usable_denominator = (df[compare].abs() >= IMMATERIAL_DENOMINATOR) & ~sign_flip
-        denominator = df[compare].where(usable_denominator)
+        compare_c = (df[compare] * 100).round().astype("int64")
+        raw_c = actual_c - compare_c
+        raw_variance = raw_c / 100.0
+        sign_flip = is_profit_metric & (np.sign(actual_c) * np.sign(compare_c) < 0)
+        usable_denominator = (compare_c.abs() >= floor_c) & ~sign_flip
+        denominator = compare_c.where(usable_denominator)
         df[f"variance_vs_{compare}"] = raw_variance
         df[f"favorable_variance_vs_{compare}"] = raw_variance * sign
-        df[f"variance_pct_vs_{compare}"] = raw_variance / denominator
-        df[f"flag_vs_{compare}"] = (
-            df[f"variance_pct_vs_{compare}"].abs().fillna(0) >= threshold_pct
-        ) | (raw_variance.abs() >= threshold_abs)
+        df[f"variance_pct_vs_{compare}"] = raw_c / denominator
+
+        pct_breach = [
+            bool(ok) and Fraction(abs(int(r)), abs(int(c))) >= pct_threshold
+            for r, c, ok in zip(raw_c, compare_c, usable_denominator)
+        ]
+        df[f"flag_vs_{compare}"] = pd.Series(pct_breach, index=df.index) | (raw_c.abs() >= abs_threshold_c)
 
     return df
 

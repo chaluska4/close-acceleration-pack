@@ -1,23 +1,28 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { getMeta } from "../lib/adapter";
+import { useReport } from "../lib/useReport";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ReportBanner } from "./run/ReportBanner";
 
+// Short labels so all four fit on one line at 390px. The routes are unchanged,
+// so existing deep links (#/variance, #/close, #/outputs) keep working.
 const NAV_ITEMS = [
-  { to: "/", label: "Executive Overview", end: true },
-  { to: "/variance", label: "Variance Analysis", end: false },
-  { to: "/close", label: "Close Checklist & Controls", end: false },
-  { to: "/outputs", label: "Outputs", end: false },
+  { to: "/", label: "Overview", end: true },
+  { to: "/variance", label: "Variance", end: false },
+  { to: "/close", label: "Close", end: false },
+  { to: "/outputs", label: "Reports", end: false },
 ];
 
 function navLinkClass(isActive: boolean): string {
-  const base = "rounded-md px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap";
+  const base =
+    "relative whitespace-nowrap px-1 py-2 text-[15px] font-medium transition-colors after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:rounded-full";
   return isActive
-    ? `${base} bg-[var(--color-navy)] text-white`
-    : `${base} text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-navy)]`;
+    ? `${base} text-white after:bg-[var(--color-champagne)]`
+    : `${base} text-[var(--color-masthead-ink)] hover:text-white after:bg-transparent`;
 }
 
 export function Layout() {
-  const meta = getMeta();
+  const { report } = useReport();
+  const meta = report.meta;
 
   return (
     <div className="min-h-screen bg-[var(--color-surface-muted)]">
@@ -28,39 +33,21 @@ export function Layout() {
         Skip to content
       </a>
 
-      <header className="border-b border-[var(--color-border)] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-accent)]">
-                Automated FP&amp;A Month-End Close Workflow
-              </p>
-              <h1 className="text-2xl font-bold text-[var(--color-navy)]">{meta.product_name}</h1>
-              <p className="mt-1 text-sm text-[var(--color-ink-secondary)]">
-                {meta.company_name} &middot; Reporting Period: {meta.current_period_label}
-              </p>
-            </div>
-            <a
-              href={meta.github_url}
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs font-medium text-[var(--color-ink-secondary)] transition-colors hover:border-[var(--color-navy)] hover:text-[var(--color-navy)]"
+      <header className="bg-[var(--color-masthead)] text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 pt-3 sm:px-6 md:py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--color-champagne)]/70 text-[13px] font-semibold tracking-wide text-[var(--color-champagne)]"
             >
-              View technical implementation on GitHub
-              <span aria-hidden="true"> ↗</span>
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
+              CH
+            </span>
+            <p className="truncate text-base font-semibold tracking-tight sm:text-lg">{meta.product_name}</p>
+            <span className="hidden shrink-0 rounded-full border border-[var(--color-champagne)]/60 px-2 py-0.5 text-xs font-medium text-[var(--color-champagne)] sm:inline">
+              Synthetic data
+            </span>
           </div>
-
-          <div
-            role="note"
-            aria-label="Synthetic data disclosure"
-            className="rounded-md border border-[var(--color-accent)]/25 bg-[var(--color-accent-light)] px-3 py-2 text-xs text-[var(--color-navy)]"
-          >
-            <strong className="font-semibold">Portfolio project:</strong> {meta.data_disclosure}
-          </div>
-
-          <nav aria-label="Primary" className="-mx-1 flex gap-1 overflow-x-auto pb-1">
+          <nav aria-label="Primary" className="-mx-1 flex w-full gap-5 md:mx-0 md:w-auto">
             {NAV_ITEMS.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navLinkClass(isActive)}>
                 {item.label}
@@ -70,14 +57,27 @@ export function Layout() {
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <ReportBanner />
+
+      <main id="main-content" className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-6">
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 py-8 text-center text-xs text-[var(--color-ink-muted)] sm:px-6">
-        {meta.company_name_full} — synthetic portfolio project. Not real company reporting.
+      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] px-4 py-6 text-sm text-[var(--color-ink-muted)] sm:px-6">
+        <p>
+          Close Acceleration Pack · Colin Haluska ·{" "}
+          <span>All data is synthetic and fictional; not real company reporting.</span>
+        </p>
+        <p className="flex gap-4">
+          <a className="underline-offset-2 hover:text-[var(--color-navy)] hover:underline" href="https://colinhaluska.com" target="_blank" rel="noreferrer">
+            colinhaluska.com<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <a className="underline-offset-2 hover:text-[var(--color-navy)] hover:underline" href={meta.github_url} target="_blank" rel="noreferrer">
+            Source on GitHub<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </p>
       </footer>
     </div>
   );

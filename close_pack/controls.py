@@ -19,6 +19,7 @@ Like variance.py and kpi.py, this module never touches Excel.
 """
 
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Callable, Optional
 
 import pandas as pd
@@ -152,6 +153,29 @@ def close_calendar() -> pd.DataFrame:
     return pd.DataFrame(_resolve_dependency_statuses(CLOSE_CALENDAR))
 
 
+def close_calendar_fresh() -> pd.DataFrame:
+    """The ten-task close checklist for a REGENERATED run: the same tasks,
+    recommended roles and dependencies as the packaged calendar, and nothing
+    else. Every task starts Not Started. The sample's simulated story (a
+    bank exception, completed days, dependency blocks, document IDs, sign-
+    offs) is deliberately NOT carried over — a run built from a visitor's
+    file has no evidence that any of it happened. `evidence_ref` becomes the
+    type of evidence the owner would attach, with the sample's invented
+    reference numbers removed."""
+    rows = []
+    for task in CLOSE_CALENDAR:
+        row = dict(task)
+        expected = row["evidence_ref"].split(" — ")[0]
+        row.update(
+            status="Not Started",
+            exception_notes="",
+            approved_workaround="",
+            evidence_ref=f"Expected evidence: {expected}",
+        )
+        rows.append(row)
+    return pd.DataFrame(_resolve_dependency_statuses(rows))
+
+
 def current_close_day(calendar_df: Optional[pd.DataFrame] = None) -> int:
     """The close's 'as of' day: the latest day with any task activity
     (status other than 'Not Started'). Computed from the calendar's own
@@ -164,13 +188,15 @@ def current_close_day(calendar_df: Optional[pd.DataFrame] = None) -> int:
     return int(active["day"].max())
 
 
-def close_calendar_summary() -> dict:
+def close_calendar_summary(calendar_df: Optional[pd.DataFrame] = None) -> dict:
     """Tasks complete / total; Open Tasks = every task not yet Complete
     (In Progress, Blocked, Exception, and Not Started alike — anything
     still outstanding); Exception/Blocked counts kept separately too, for
     anyone who wants the at-risk subset specifically rather than the full
-    outstanding count."""
-    df = close_calendar()
+    outstanding count. Computed from `calendar_df` when supplied (a
+    regenerated run's own fresh checklist); with no argument it summarizes
+    the packaged sample's simulated calendar."""
+    df = calendar_df if calendar_df is not None else close_calendar()
     total = len(df)
     complete = int((df["status"] == "Complete").sum())
     exception = int((df["status"] == "Exception").sum())
@@ -309,8 +335,19 @@ def _eval_cogs_ratio_vs_plan_bps(db_path: str, threshold_bps: float = COGS_RATIO
     vs_budget_bps = (actual_pct - budget_pct) * 10_000
     vs_forecast_bps = (actual_pct - forecast_pct) * 10_000
 
-    budget_triggered = vs_budget_bps > threshold_bps
-    forecast_triggered = vs_forecast_bps > threshold_bps
+    # The trigger is decided in exact rational arithmetic on whole cents, so
+    # a gap of exactly `threshold_bps` is never tipped over (or under) the
+    # line by float noise: "more than 200 bps" means strictly more.
+    def _cents(scenario: str, line: str) -> int:
+        return int(round(float(month_df.loc[line, scenario]) * 100))
+
+    def _exact_gap_over(scenario: str) -> bool:
+        gap = (Fraction(_cents("actual", "COGS"), _cents("actual", "Revenue"))
+               - Fraction(_cents(scenario, "COGS"), _cents(scenario, "Revenue")))
+        return gap * 10_000 > Fraction(threshold_bps).limit_denominator(1_000_000)
+
+    budget_triggered = _exact_gap_over("budget")
+    forecast_triggered = _exact_gap_over("forecast")
     exceeds = budget_triggered or forecast_triggered
 
     detail = (
@@ -438,27 +475,76 @@ _REMEDIATION_OVERRIDES = {
 _EVIDENCE_INCLUDES_DETAIL = {"ACC-03"}
 
 
-def evaluate_controls(db_path: str) -> pd.DataFrame:
+# Controls a regenerated run cannot honestly assess from a P&L file alone.
+# For each: why it is not assessed, and the evidence that would let a
+# reviewer assess it. These are never defaulted to "Effective".
+NOT_ASSESSED_EVIDENCE = {
+    "ACC-02": "No approved unit-price band was supplied. Evidence needed: a dated, approved price band "
+              "(or price list) to test implied revenue per unit against.",
+    "ACC-04": "The file carries no forecast revision dates or prior vintages. Evidence needed: dated "
+              "forecast snapshots showing each revision was re-based on actuals.",
+    "AUTH-01": "A manual attestation. Evidence needed: the dated budget approval record and approver.",
+    "AUTH-02": "A manual attestation. Evidence needed: the journal-entry approval log showing a second "
+               "approver on entries over $25,000.",
+    "AUTH-03": "A manual attestation. Evidence needed: the forecast sign-off record for each revision.",
+    "AUTH-04": "A manual attestation. Evidence needed: the latest system access review for the "
+               "close-the-books function.",
+}
+
+# What the submitted file itself is the evidence for, in a regenerated run
+# (replaces the sample's references to its internal database tables).
+_RUN_EVIDENCE_REFS = {
+    "COMP-01": "Submitted file: the actual_* columns for all 12 months",
+    "COMP-02": "Submitted file: the budget_* columns for all 12 months",
+    "COMP-03": "Submitted file: the forecast_* columns for all 12 months",
+    "COMP-04": "Submitted file: the units_sold column for all 12 months",
+    "ACC-01": "Operating Income bridge recomputed by this run (reconciles to the cent)",
+    "ACC-03": "COGS-%-of-Revenue by scenario computed from the submitted file",
+}
+
+
+def evaluate_controls(db_path: str, mode: str = "sample") -> pd.DataFrame:
     """Run every control in CONTROLS_LOG against the dataset at `db_path`
     (evaluator controls, which can genuinely come back "Exception") or
     record its manual attestation (evaluator=None), returning one row per
     control with category/process area/risk/activity/owner/reviewer/
-    frequency/evidence/status/remediation."""
+    frequency/evidence/status/remediation.
+
+    mode="sample" is the packaged demo: manual attestations carry their
+    synthetic evidence reference and come back "Effective".
+
+    mode="run" is a regenerated run from a visitor's file. Only controls the
+    file can genuinely support are evaluated (COMP-01..04, ACC-01, ACC-03).
+    ACC-02, ACC-04 and AUTH-01..04 need an approved price band, dated
+    revision history or a manual attestation that does not exist, so they
+    come back "Not assessed" with the evidence needed — never "Effective"."""
+    if mode not in ("sample", "run"):
+        raise ValueError(f"unknown controls mode: {mode}")
     rows = []
     for spec in CONTROLS_LOG:
-        if spec.evaluator is not None:
+        if mode == "run" and spec.control_id in NOT_ASSESSED_EVIDENCE:
+            status, detail = "Not assessed", NOT_ASSESSED_EVIDENCE[spec.control_id]
+        elif spec.evaluator is not None:
             status, detail = spec.evaluator(db_path)
         else:
             status, detail = "Effective", "Manual attestation — no automated data trail in this model."
 
         if status == "Exception":
             remediation = _REMEDIATION_OVERRIDES.get(spec.control_id, f"Investigate and remediate: {detail}")
+        elif status == "Not assessed":
+            remediation = f"Not assessed in this run. {detail}"
         else:
             remediation = "None required — control operating as designed."
 
         evidence_ref = spec.evidence_ref
+        if mode == "run":
+            # A regenerated run never carries the sample's invented document
+            # references (e.g. approval-record numbers); a control with no
+            # evidence behind it says so.
+            evidence_ref = _RUN_EVIDENCE_REFS.get(
+                spec.control_id, "None supplied in this run" if status == "Not assessed" else evidence_ref)
         if spec.control_id in _EVIDENCE_INCLUDES_DETAIL:
-            evidence_ref = f"{spec.evidence_ref}. Result: {detail}"
+            evidence_ref = f"{evidence_ref}. Result: {detail}"
 
         rows.append({
             "control_id": spec.control_id,
@@ -478,8 +564,16 @@ def evaluate_controls(db_path: str) -> pd.DataFrame:
 
 
 def controls_summary(controls_df: pd.DataFrame) -> dict:
-    """Controls effective / with exceptions, for the top-of-sheet summary."""
+    """Controls assessed-effective / with exceptions / not assessed, for the
+    top-of-sheet summary. The three counts are mutually exclusive and sum to
+    the total, so a reader can never mistake "not assessed" for "passed"."""
     total = len(controls_df)
     effective = int((controls_df["status"] == "Effective").sum())
     exception = int((controls_df["status"] == "Exception").sum())
-    return {"controls_total": total, "controls_effective": effective, "controls_exception": exception}
+    not_assessed = int((controls_df["status"] == "Not assessed").sum())
+    return {
+        "controls_total": total,
+        "controls_effective": effective,
+        "controls_exception": exception,
+        "controls_not_assessed": not_assessed,
+    }

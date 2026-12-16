@@ -1,4 +1,5 @@
 {
+  "mode": "sample",
   "period_label": "December 2025",
   "summary": {
     "tasks_complete": 2,
@@ -162,7 +163,8 @@
   "controls_summary": {
     "controls_total": 12,
     "controls_effective": 11,
-    "controls_exception": 1
+    "controls_exception": 1,
+    "controls_not_assessed": 0
   },
   "controls": [
     {

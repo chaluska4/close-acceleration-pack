@@ -36,6 +36,7 @@ from openpyxl.workbook.views import BookView
 from openpyxl.worksheet.page import PageMargins
 
 from close_pack import controls as controls_mod
+from close_pack.context import RunContext
 from close_pack import kpi as kpi_mod
 from close_pack import variance as variance_mod
 
@@ -45,6 +46,21 @@ COMPANY_NAME = "Beacon Outdoor Goods (fictional — synthetic data)"
 # company config changes COMPANY_NAME in this one place and every title
 # in the workbook (long and short form) updates automatically.
 COMPANY_SHORT_NAME = COMPANY_NAME.split(" (")[0]
+
+
+def _entity_line(context: Optional[RunContext]) -> str:
+    """The context line under each workbook title: the packaged sample's
+    company name, or a regenerated run's entity | run reference | period |
+    source — the same stamp on all three workbooks."""
+    return COMPANY_NAME if context is None else context.header_line
+
+
+def _stamp_properties(wb: Workbook, title: str, context: Optional[RunContext]) -> None:
+    """Record the run reference and period in the file's own metadata too."""
+    if context is not None and context.mode == "generated":
+        wb.properties.title = f"{title} — {context.period_label}"
+        wb.properties.subject = f"Run {context.run_id} | {context.period_label}"
+        wb.properties.description = f"Source: {context.source}. {context.header_line}"
 
 # ---------------------------------------------------------------------
 # Palette (see dataviz skill / references/palette.md) — 6-digit hex, no '#'.
@@ -95,6 +111,9 @@ TASK_STATUS_FILL_FONT = {
 CONTROL_STATUS_FILL_FONT = {
     "Effective": (FILL_GREEN, FONT_GREEN),
     "Exception": (FILL_RED, FONT_RED),
+    # "Not assessed" is neutral gray, never green: no evidence was supplied
+    # to test the control, which is not the same as the control passing.
+    "Not assessed": (FILL_NEUTRAL, FONT_NEUTRAL),
 }
 
 
@@ -419,7 +438,7 @@ def render_revenue_trend_png(months: list, actual: list, budget: list, forecast:
     ax.set_xticklabels(_month_labels(months), fontsize=8)
     ax.set_ylabel("Revenue ($)")
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v / 1000:,.0f}k"))
-    ax.set_title("Revenue: Actual vs. Budget vs. Forecast (FY2025)", fontsize=11, fontweight="bold",
+    ax.set_title(f"Revenue: Actual vs. Budget vs. Forecast (FY{months[0].split('-')[0]})", fontsize=11, fontweight="bold",
                  color=_mpl(NAVY), loc="left")
     ax.legend(frameon=True, facecolor="white", edgecolor="none", framealpha=0.9, loc="upper left", fontsize=8, ncol=3)
 
@@ -506,40 +525,46 @@ def _write_metric_card(ws, top_row: int, left_col: int, width: int, label: str,
     return value_row
 
 
-def build_variance_workbook(var_df: pd.DataFrame, month: str, out_path) -> None:
+def build_variance_workbook(var_df: pd.DataFrame, month: str, out_path,
+                            context: Optional[RunContext] = None) -> None:
     """Three sheets: Summary (KPI cards + management narrative), Variance
     Detail (full 12-month supporting schedule), Waterfall (chart +
     reconciliation control). `month` drives every period label on every
     sheet — nothing here hard-codes a specific reporting period."""
     wb = Workbook()
     _register_named_styles(wb)
+    _stamp_properties(wb, "Variance Analysis", context)
 
-    _build_variance_summary_sheet(wb.active, var_df, month)
+    _build_variance_summary_sheet(wb.active, var_df, month, context)
     wb.active.title = "Summary"
 
     detail_ws = wb.create_sheet("Variance Detail")
     _build_variance_detail_sheet(detail_ws, var_df)
 
     waterfall_ws = wb.create_sheet("Waterfall")
-    _build_waterfall_sheet(waterfall_ws, var_df, month)
+    _build_waterfall_sheet(waterfall_ws, var_df, month, context)
 
     wb.save(out_path)
 
 
-def _build_variance_summary_sheet(ws, var_df, month):
+def _build_variance_summary_sheet(ws, var_df, month, context: Optional[RunContext] = None):
     ws.sheet_view.showGridLines = False
     summary = variance_mod.narrative(var_df, month, n=3)
     month_lbl = variance_mod.month_label(month)
 
-    ws.cell(row=1, column=1, value=COMPANY_SHORT_NAME).font = \
+    ws.cell(row=1, column=1, value=COMPANY_SHORT_NAME if context is None else context.entity).font = \
         Font(name="Calibri", bold=True, size=11, color=_argb(INK_SECONDARY))
     ws.cell(row=2, column=1, value=f"{month_lbl} Variance Analysis").font = TITLE_FONT
-    ws.cell(row=3, column=1, value="Fictional company | Synthetic data").font = NOTE_FONT
+    ws.cell(row=3, column=1, value="Fictional company | Synthetic data" if context is None
+            else _entity_line(context)).font = NOTE_FONT
     ws.cell(row=4, column=1, value="USD (rounded to nearest $K)").font = NOTE_FONT
     row = 6
 
-    budget_accent = STATUS_GOOD if summary["oi_variance"] >= 0 else STATUS_CRITICAL
-    forecast_accent = STATUS_GOOD if summary["oi_variance_forecast"] >= 0 else STATUS_CRITICAL
+    def _accent(delta: float) -> str:
+        return NAVY if delta == 0 else (STATUS_GOOD if delta > 0 else STATUS_CRITICAL)  # zero: neutral
+
+    budget_accent = _accent(summary["oi_variance"])
+    forecast_accent = _accent(summary["oi_variance_forecast"])
     card_specs = [
         ("Actual Operating Income", summary["actual_oi"], NAVY),
         ("Budget Operating Income", summary["budget_oi"], NAVY),
@@ -693,12 +718,12 @@ def _build_variance_detail_sheet(ws, var_df):
     ws.freeze_panes = "C4"
 
 
-def _build_waterfall_sheet(ws, var_df, month):
+def _build_waterfall_sheet(ws, var_df, month, context: Optional[RunContext] = None):
     ws.sheet_view.showGridLines = False
     month_lbl = variance_mod.month_label(month)
     row = _write_title_block(
         ws, f"{month_lbl} Operating Income Bridge",
-        f"{COMPANY_NAME} | USD (rounded to nearest $K)",
+        f"{_entity_line(context)} | USD (rounded to nearest $K)",
     )
 
     components = variance_mod.waterfall_components(var_df, month)
@@ -754,7 +779,7 @@ def _build_waterfall_sheet(ws, var_df, month):
         cell = ws.cell(row=row, column=2, value=contribution)
         cell.number_format = CURRENCY_000_FMT
         cell.font = Font(name="Calibri", size=10,
-                          color=_argb(STATUS_GOOD if contribution >= 0 else STATUS_CRITICAL))
+                          color=_argb(NAVY if contribution == 0 else (STATUS_GOOD if contribution > 0 else STATUS_CRITICAL)))
         row += 1
 
     _set_column_widths(ws, {1: 34, 2: 24})
@@ -962,7 +987,7 @@ def _write_kpi_table(ws, start_row: int, start_col: int, cards: list) -> int:
     return row
 
 
-def build_kpi_workbook(kpi_inputs, month: str, out_path) -> None:
+def build_kpi_workbook(kpi_inputs, month: str, out_path, context: Optional[RunContext] = None) -> None:
     """One sheet, a deliberate top-to-bottom vertical layout:
         rows 1-4   title / reporting period & display units (frozen)
         rows 5-9   6 executive KPI cards
@@ -974,6 +999,7 @@ def build_kpi_workbook(kpi_inputs, month: str, out_path) -> None:
     so the 2x2 grid cannot overlap. Only a modest "A5" freeze is set —
     the sheet scrolls normally past that point."""
     wb = Workbook()
+    _stamp_properties(wb, "Executive KPI Dashboard", context)
     ws = wb.active
     ws.title = "Dashboard"
     ws.sheet_view.showGridLines = False
@@ -1002,7 +1028,7 @@ def build_kpi_workbook(kpi_inputs, month: str, out_path) -> None:
     # the chart grid below, rather than sitting alone in the slim margin column.
     _write_title_block(
         ws, "Close Acceleration Pack | Executive KPI Dashboard",
-        f"{COMPANY_NAME} | Reporting Period: {month} | Display units: $000s on cards/table, "
+        f"{_entity_line(context)} | Reporting Period: {month} | Display units: $000s on cards/table, "
         f"whole USD on the per-unit chart",
         start_col=GRID_COL_LEFT_START,
     )
@@ -1071,15 +1097,15 @@ def build_kpi_workbook(kpi_inputs, month: str, out_path) -> None:
             value="Full actual / target / variance / trend / RAG table: see the "
                   "\"KPI Detail\" tab.").font = NOTE_FONT
 
-    _build_kpi_detail_sheet(wb.create_sheet("KPI Detail"), cards, month)
+    _build_kpi_detail_sheet(wb.create_sheet("KPI Detail"), cards, month, context)
 
     _print_setup(ws, "KPI Dashboard")
     wb.save(out_path)
 
 
-def _build_kpi_detail_sheet(ws, cards: list, month: str) -> None:
+def _build_kpi_detail_sheet(ws, cards: list, month: str, context: Optional[RunContext] = None) -> None:
     ws.sheet_view.showGridLines = False
-    row = _write_title_block(ws, "KPI Detail", f"{COMPANY_NAME} | Reporting Period: {month}")
+    row = _write_title_block(ws, "KPI Detail", f"{_entity_line(context)} | Reporting Period: {month}")
     _write_kpi_table(ws, row, 1, cards)
     ws.freeze_panes = ws.cell(row=row + 1, column=1)
     # Column 6 (RAG) widened from 8 to 16 — it used to hold a 1-char code
@@ -1092,13 +1118,15 @@ def _build_kpi_detail_sheet(ws, cards: list, month: str) -> None:
 # Workbook 3: Close Calendar + Controls Log
 # ---------------------------------------------------------------------
 
-def build_close_workbook(calendar_df: pd.DataFrame, controls_df: pd.DataFrame, out_path) -> None:
+def build_close_workbook(calendar_df: pd.DataFrame, controls_df: pd.DataFrame, out_path,
+                         context: Optional[RunContext] = None) -> None:
     wb = Workbook()
-    _build_close_calendar_sheet(wb.active, calendar_df, controls_df)
+    _stamp_properties(wb, "Close Checklist and Controls", context)
+    _build_close_calendar_sheet(wb.active, calendar_df, controls_df, context)
     wb.active.title = "Close Calendar"
 
     controls_ws = wb.create_sheet("Controls Log")
-    _build_controls_log_sheet(controls_ws, controls_df)
+    _build_controls_log_sheet(controls_ws, controls_df, context)
 
     wb.save(out_path)
 
@@ -1115,25 +1143,33 @@ def _write_summary_box(ws, row: int, metrics: list) -> int:
     return row + 3
 
 
-def _build_close_calendar_sheet(ws, calendar_df, controls_df):
+def _build_close_calendar_sheet(ws, calendar_df, controls_df, context: Optional[RunContext] = None):
     ws.sheet_view.showGridLines = False
-    row = _write_title_block(ws, "Month-End Close Calendar (Day 1-5)", COMPANY_NAME)
+    row = _write_title_block(ws, "Month-End Close Calendar (Day 1-5)", _entity_line(context))
 
-    cal_summary = controls_mod.close_calendar_summary()
+    # Summarized from THIS calendar — never the packaged sample's.
+    cal_summary = controls_mod.close_calendar_summary(calendar_df)
     ctrl_summary = controls_mod.controls_summary(controls_df)
 
     # Populated from the calendar's own state (controls.current_close_day),
     # never a fixed literal — "as of" tracks wherever the scenario actually is.
-    status_cell = ws.cell(row=row, column=1, value=f"Close status as of: Day {cal_summary['current_close_day']}")
+    if cal_summary["current_close_day"] == 0:
+        status_text = "Close status: not started. Recommended roles and dependencies only; no task is recorded as done."
+    else:
+        status_text = f"Close status as of: Day {cal_summary['current_close_day']}"
+    status_cell = ws.cell(row=row, column=1, value=status_text)
     status_cell.font = Font(name="Calibri", bold=True, size=12, color=_argb(NAVY))
     row += 2
 
-    row = _write_summary_box(ws, row, [
+    summary_metrics = [
         ("Tasks Complete / Total", f"{cal_summary['tasks_complete']} / {cal_summary['tasks_total']}"),
         ("Open Tasks", cal_summary["tasks_open"]),
         ("Controls Effective", f"{ctrl_summary['controls_effective']} / {ctrl_summary['controls_total']}"),
         ("Controls with Exceptions", ctrl_summary["controls_exception"]),
-    ])
+    ]
+    if ctrl_summary.get("controls_not_assessed", 0) > 0:
+        summary_metrics.append(("Controls Not Assessed", ctrl_summary["controls_not_assessed"]))
+    row = _write_summary_box(ws, row, summary_metrics)
     row += 1
 
     header_row = row
@@ -1175,11 +1211,11 @@ def _build_close_calendar_sheet(ws, calendar_df, controls_df):
     ws.freeze_panes = "A11"
 
 
-def _build_controls_log_sheet(ws, controls_df):
+def _build_controls_log_sheet(ws, controls_df, context: Optional[RunContext] = None):
     ws.sheet_view.showGridLines = False
     row = _write_title_block(
         ws, "Controls Log",
-        f"{COMPANY_NAME} | Completeness / Accuracy / Authorization — "
+        f"{_entity_line(context)} | Completeness / Accuracy / Authorization — "
         f"informed by document-validation, evidence-retention, and exception-management principles",
     )
     row = _write_note(

@@ -38,9 +38,9 @@ const RAG_STYLES: Record<Rag, StatusStyle> = {
   },
   "N/A": {
     label: "N/A",
-    badgeClass: "bg-slate-100 text-slate-500",
+    badgeClass: "bg-slate-100 text-slate-600",
     dotClass: "bg-slate-400",
-    textClass: "text-slate-500",
+    textClass: "text-slate-600",
   },
 };
 
@@ -89,9 +89,9 @@ const TASK_STATUS_STYLES: Record<TaskStatus, StatusStyle> = {
   },
   "Not Started": {
     label: "Not Started",
-    badgeClass: "bg-slate-100 text-slate-500",
+    badgeClass: "bg-slate-100 text-slate-600",
     dotClass: "bg-slate-400",
-    textClass: "text-slate-500",
+    textClass: "text-slate-600",
   },
 };
 
@@ -111,6 +111,14 @@ const CONTROL_STATUS_STYLES: Record<ControlStatus, StatusStyle> = {
     badgeClass: "bg-[var(--color-critical-bg)] text-[var(--color-critical)]",
     dotClass: "bg-[var(--color-critical)]",
     textClass: "text-[var(--color-critical)]",
+  },
+  // Neutral on purpose: no evidence was supplied, so the control is neither
+  // passing (green) nor failing (red). The words carry the meaning, not the color.
+  "Not assessed": {
+    label: "Not assessed",
+    badgeClass: "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-300",
+    dotClass: "bg-slate-400",
+    textClass: "text-slate-600",
   },
 };
 

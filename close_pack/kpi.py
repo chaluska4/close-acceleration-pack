@@ -52,6 +52,8 @@ def load_kpi_inputs(db_path: Union[str, Path]) -> KPIInputs:
         units = pd.read_sql("SELECT month, units_sold FROM units", conn)
     finally:
         conn.close()
+    if set(units["month"]) != set(pnl["month"]) or units["month"].duplicated().any():
+        raise ValueError("units_sold records do not cover exactly the same months as the P&L")
     return KPIInputs(pnl=pnl, units=units)
 
 
@@ -141,17 +143,18 @@ def rag_status(value: float, target: float, direction: str, tolerance: float = 0
     target on the wrong side still counts as Amber before it becomes Red.
     Directional: for a lower-is-better metric (an expense ratio, cost per
     unit), a value BELOW target is Green — a decrease is favorable there,
-    not a decline."""
+    not a decline. The tolerance band is a fraction of |target|, so it also
+    points the right way when the target is negative (a budgeted loss)."""
     if pd.isna(value):
         return "N/A"
     if direction == "higher_is_better":
         if value >= target:
             return "Green"
-        return "Amber" if value >= target * (1 - tolerance) else "Red"
+        return "Amber" if value >= target - abs(target) * tolerance else "Red"
     else:  # lower_is_better
         if value <= target:
             return "Green"
-        return "Amber" if value <= target * (1 + tolerance) else "Red"
+        return "Amber" if value <= target + abs(target) * tolerance else "Red"
 
 
 def compute_kpi_table(inp: KPIInputs, targets: Optional[dict] = None, tolerance: float = 0.05) -> pd.DataFrame:
