@@ -1,127 +1,135 @@
-# Deploying the report API (Vercel, Hobby)
+# Report API on Vercel (Hobby): production deployment
 
-Status: prepared and tested locally. Nothing in this file has been run against
-Vercel yet. Each step below changes an external service and needs approval.
+Status: **live since 17 December 2026.** The site uses the API for uploads
+and examples; the firewall rule is published and enforcement was verified.
+Everything runs on the free Hobby plan with no on-demand billing.
 
-## Shape
+## Production
 
-| Project | Root directory | What it serves | Deploys on |
+| Project | URL | Root directory | Deploys on |
 |---|---|---|---|
-| `close-acceleration-pack` (exists) | `frontend/` | The Vite site | Push to `main` |
-| `close-acceleration-pack-api` (new) | repository root | `app/main.py` (FastAPI, Python 3.12) | Push to `main` |
+| `close-acceleration-pack` (site) | https://close-acceleration-pack.vercel.app | `frontend/` | Push to `main` |
+| `close-acceleration-pack-api` (API) | https://close-acceleration-pack-api.vercel.app | repository root | Push to `main` |
 
-The browser calls the API across origins. The API allows exactly one origin
-(`CLOSE_PACK_ALLOWED_ORIGINS`). The site keeps working without the API: if
-`VITE_REPORT_API_URL` is unset it is sample-only, as it is today.
+Both projects belong to the `chaluska4s-projects` Hobby team and are
+connected to `chaluska4/close-acceleration-pack`. Health check:
+`GET https://close-acceleration-pack-api.vercel.app/v2/health`.
 
-The repository files that drive the API project:
+## Configuration
 
-- `pyproject.toml`: Python `>=3.12,<3.13`, exact dependency pins,
-  `[tool.vercel] entrypoint = "app.main:app"`.
-- `requirements.txt`: the same pins. Vercel's documentation does not state
-  which file wins when both exist, so a test keeps them identical.
-- `vercel.json`: `maxDuration` 60 s for `app/main.py`, and `excludeFiles`, which
-  keeps `frontend/`, `video-production/`, `docs/`, `tests/`, `data/` and similar
-  folders out of the function bundle. The existing site project uses
-  `frontend/` as its root and does not read this file.
+**API project**
+
+| Setting | Value |
+|---|---|
+| Framework preset | FastAPI, entrypoint `app.main:app` (`pyproject.toml`, `[tool.vercel]`) |
+| Python | 3.12. The build reads `pyproject.toml` and installs with uv |
+| Dependencies | Exact pins in `pyproject.toml`, the same as `requirements.txt` (a test keeps them identical) |
+| Function | Fluid compute, region `iad1`, 2 GB / 1 vCPU (fixed on Hobby), `maxDuration` 60 s (`vercel.json`) |
+| Bundle | About 71 MB. `excludeFiles` keeps `frontend/`, `video-production/`, `docs/`, `tests/`, `data/` and similar folders out |
+| Environment | `CLOSE_PACK_ALLOWED_ORIGINS=https://close-acceleration-pack.vercel.app` (Production) |
+| System environment variables | Exposed. The app uses `VERCEL=1` to trust Vercel's `x-real-ip` |
+
+**Site project**
+
+| Setting | Value |
+|---|---|
+| Environment | `VITE_REPORT_API_URL=https://close-acceleration-pack-api.vercel.app` (Production only) |
+| Preview deployments | No API URL, so they run sample-only. The API's CORS setting allows only the production site in any case |
 
 ## Protection layers
 
 | Layer | Scope | Setting |
 |---|---|---|
-| Vercel WAF rate-limit rule (Hobby: one rule per project) | Per client IP, counted per Vercel region | POST `/v2/*`: 10 requests per 60 s, then 429 |
+| Vercel WAF rule "Rate limit report API uploads" (published) | Per client IP, counted per Vercel region | `POST` with path starting `/v2/`: 20 requests per 600 s fixed window, then 429 at the edge |
 | App limiter (`app/main.py`) | Per instance only, reset on every cold start | 10 per client per minute, 120 per hour across all clients |
 | App concurrency and time caps | Per instance | 2 runs at once, 45 s per run; function maximum 60 s |
-| Body limits | App 1 MiB file (+64 KiB form), platform 4.5 MB | 413 above the limit |
+| Body limits | App 1 MiB file (+64 KiB form), platform 4.5 MB | 413 above either |
+| Upload checks | App | Macros, external links, embeddings, DTDs and formulas rejected (415); `defusedxml` |
 | CORS | Browser only, not access control | One exact origin |
-| Automatic DDoS mitigation | Platform-wide, all plans | On by default |
+| Automatic DDoS mitigation | Platform-wide | On by default |
 
-There is no global (all-clients) cap on Hobby. The WAF counts only by IP or
-JA4 on Hobby, and the app limiter is per instance. The remaining backstop is
-the Hobby usage allowance, which pauses the feature rather than billing.
+There is no global (all-clients) cap on Hobby. The WAF counts only by IP
+or JA4 on Hobby, and the app limiter is per instance. The remaining backstop
+is the Hobby usage allowance, which pauses the feature rather than billing.
 
-## Steps (in order)
+## Verified at release (17 December 2026)
 
-1. **Push `main`.** This also redeploys the site with every commit since the
-   last push (currently the scenario upgrade).
+- **Firewall:** 20 POSTs allowed, the 21st blocked at the edge
+  (`429`, `x-vercel-mitigated: deny`). `GET /v2/health` was unaffected.
+- **App limiter:** the 11th request in a minute was refused (`429`,
+  `Retry-After: 60`), even with forged `x-real-ip` and `x-forwarded-for`
+  headers. Vercel overwrites them.
+- **Financial accuracy:** for the baseline, the +$1,000 marketing case and the
+  XLSX template, the payloads, all workbook cells and the embedded chart pixels
+  are identical to the local Python 3.12 build. December Operating Income
+  (C107) is 108,859.17.
+- **Downloads:** all three workbooks and the ZIP. The ZIP passes its
+  integrity check, and each entry is identical to its individual download.
+- **Uploads:**
+  - CSV and XLSX both pass through the live site.
+  - Oversized files return 413: 1.2 MB is refused by the app, 5 MB at the edge.
+  - Hostile workbooks return 415.
+  - A CSV with the wrong columns gets a list of issues (422).
+  - A malformed request gets a clean 422.
+  - `/docs`, `/redoc`, `/openapi.json` and `/` return 404.
+- **Logs:** each line holds only a reference, status, duration and byte counts.
+  No filenames, IP addresses, file contents or tracebacks. No 5xx.
+- **Mobile:** at 390 px, none of the six pages scrolls sideways.
 
-   ```sh
-   git push origin v2-checkpoint:main
-   ```
+## Measured performance (production, 17 December 2026)
 
-2. **Create and link the API project** (from the repository root):
-
-   ```sh
-   vercel project add close-acceleration-pack-api
-   vercel link --yes --project close-acceleration-pack-api
-   vercel git connect            # same GitHub repository, production branch main
-   vercel env add CLOSE_PACK_ALLOWED_ORIGINS production   # value: https://close-acceleration-pack.vercel.app
-   vercel deploy --prod
-   ```
-
-   In the project settings, confirm the following:
-   - Root Directory is the repository root.
-   - Framework Preset is FastAPI.
-   - "Automatically expose System Environment Variables" is on. The app uses `VERCEL=1` to trust `x-real-ip`.
-
-   The rate-limit defaults (10 and 120) are in the code, so no other variables are needed.
-
-3. **Smoke-test the API's production URL directly.** The site doesn't call it yet.
-
-   ```sh
-   U=https://close-acceleration-pack-api.vercel.app
-   curl -s $U/v2/health                                   # {"status":"ok",...}
-   curl -s -o /dev/null -w '%{http_code}\n' $U/docs       # 404
-   curl -s -o /dev/null -w '%{http_code} %{time_total}\n' -F file=@frontend/public/templates/beacon-baseline.csv $U/v2/generate   # 200; first call includes the cold start
-   for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code} ' -F file=@frontend/public/templates/beacon-baseline.csv $U/v2/validate; done; echo   # ten 200s, then 429
-   ```
-
-4. **Add the WAF rule** (staged as a draft), review it, then publish:
-
-   ```sh
-   vercel firewall rules add "Rate limit report API" \
-     --condition '{"type":"path","op":"pre","value":"/v2/"}' \
-     --condition '{"type":"method","op":"eq","value":"POST"}' \
-     --action rate_limit --rate-limit-window 60 --rate-limit-requests 10 \
-     --rate-limit-keys ip --rate-limit-action rate_limit --yes
-   vercel firewall diff
-   vercel firewall publish --yes   # run by the project owner
-   ```
-
-5. **Point the site at the API** (Production only) and redeploy the site:
-
-   ```sh
-   vercel link --yes --project close-acceleration-pack --cwd frontend
-   vercel env add VITE_REPORT_API_URL production --cwd frontend   # value: https://close-acceleration-pack-api.vercel.app
-   vercel deploy --prod --cwd frontend
-   ```
-
-6. **Check in a browser:**
-   - Import Data: upload `beacon-baseline.xlsx`, then Check file, then Generate reports.
-   - Download all three reports and the ZIP.
-   - Open Scenarios → "Try the $1,000 invoice example".
-   - Confirm no errors in the browser console.
-
-## Rollback
-
-- **Site:** remove `VITE_REPORT_API_URL` and redeploy. The site returns to sample-only.
-- **API:** `vercel rollback` in the API project, or pause/delete the project.
-  Neither affects the site's static build.
+| Measure | Value |
+|---|---|
+| Site home page | 104 ms first byte, 198 ms load, 572 ms largest contentful paint, 234 KB |
+| File check from the browser | About 0.2 s |
+| Report generation | About 1.5 s on the server; 1.6–1.9 s end to end including the 0.5 MB response |
+| After about an hour idle | Health 0.22 s, full report 1.83 s (Vercel kept a warm instance) |
+| Local comparison | About 0.43 s per report on the development Mac |
 
 ## Capacity (Hobby, verified against Vercel's documentation in December 2026)
 
-- 4 CPU-hours of Active CPU, 360 GB-hours of provisioned memory and 1,000,000 invocations a month.
-- 2 GB / 1 vCPU per function, fixed on Hobby.
-- 300 s maximum duration.
-- 4.5 MB request and response bodies.
-- WAF rate limiting: one rule, IP or JA4 keys, a 10 s–10 min fixed window, and 1,000,000 allowed requests included.
+- **Monthly allowance:** 4 CPU-hours of Active CPU, 360 GB-hours of
+  provisioned memory and 1,000,000 invocations.
+- **Firewall:** one rate-limit rule per project; 1,000,000 allowed requests
+  are included.
+- **What that allows:** at about 1.5 s of CPU per report, roughly 9,000–10,000
+  reports a month.
+- **Worst case:** one IP held at the firewall limit (20 per 10 minutes)
+  would need about 10 days of nonstop requests to use the month's CPU.
+- **If usage is exceeded:** Vercel says the feature cannot be used again until
+  30 days have passed, and nothing is billed. The documentation does not say
+  whether this applies to one project or the whole account.
 
-**Measured locally on Python 3.12:**
-- Warm report: about 0.4–0.55 s.
-- Engine import: about 2.5 s.
-- Response: about 0.5 MB.
+## Deploying changes
 
-**What that allows:**
-- About 10,000–25,000 report runs a month before the CPU allowance is used up, depending on how many runs are cold starts.
-- One client held at the WAF limit (10 a minute) for about two days without a break could use the whole month's CPU.
-- If usage is exceeded, Vercel says the feature cannot be used again until 30 days have passed. The documentation does not say whether this applies to one project or the whole account.
+Both projects redeploy automatically on every push to `main`. To deploy the
+API by hand, use the clean, linked clone of `main`. Never deploy from a
+working tree, because the CLI would upload untracked files.
+
+```sh
+cd ~/cap-v2-redesign/api/deploy     # linked to close-acceleration-pack-api
+git pull --ff-only
+vercel deploy --prod
+```
+
+Firewall changes are staged, then published by the project owner from the
+same directory: `vercel firewall diff`, then `vercel firewall publish --yes`.
+On Hobby, `vercel firewall overview` fails with a 402 because it also queries
+IP Bypass, a Pro feature. `rules list`, `rules inspect`, `diff` and `publish`
+all work.
+
+## Rollback
+
+- **Stop uploads on the site instantly** by promoting the earlier sample-only
+  build. It is the same code without the API URL:
+
+  ```sh
+  vercel promote https://close-acceleration-pack-8noqbgwwk-chaluska4s-projects.vercel.app
+  ```
+
+  To make that permanent, remove the variable and redeploy:
+  `vercel env rm VITE_REPORT_API_URL production --project close-acceleration-pack`.
+- **API:** run `vercel rollback` from `~/cap-v2-redesign/api/deploy`, or pause
+  the project in the dashboard. Neither affects the site's static build.
+- **Firewall:** `vercel firewall rules disable "Rate limit report API uploads"`,
+  then `vercel firewall publish --yes` (same directory).

@@ -39,6 +39,7 @@ import {
   type RunState,
 } from "./useReport";
 import type { Draft } from "./scenario";
+import { checkFailureTitle } from "./failure";
 import type { Preview } from "./api";
 
 type Action =
@@ -231,7 +232,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
         finish(id);
         dispatch({ type: "checked", preview });
       })
-      .catch((e: unknown) => fail(id, e, "The file needs changes", "selected", "check"));
+      .catch((e: unknown) => fail(id, e, checkFailureTitle(e), "selected", "check"));
   }, [begin, fail, finish, isCurrent]);
 
   const generate = useCallback(() => {
