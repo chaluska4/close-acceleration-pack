@@ -136,10 +136,14 @@ the math and the presentation are independently verifiable.
 
 ```bash
 git clone <this-repo> && cd close-acceleration-pack
-python3 -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate   # Python 3.12 required
 pip install -r requirements.txt
 make all
 ```
+
+Dependencies are pinned exactly (see the note in `requirements.txt`); the
+security-patched web and imaging packages need Python 3.11+, and 3.12 is the
+version the API runs on in production.
 
 That generates `output/variance_analysis.xlsx`, `output/kpi_dashboard.xlsx`,
 and `output/close_checklist.xlsx` from a freshly-seeded database. No setup

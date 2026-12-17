@@ -22,13 +22,19 @@ Configuration (environment variables, all optional):
                                 (default: the local Vite dev server)
     CLOSE_PACK_MAX_CONCURRENT   simultaneous report runs (default 2)
     CLOSE_PACK_TIMEOUT_SECONDS  per-request ceiling (default 45)
-    CLOSE_PACK_RATE_PER_MINUTE  requests per client per minute (default 20)
-    CLOSE_PACK_RATE_PER_HOUR    requests across all clients per hour (default 400)
+    CLOSE_PACK_RATE_PER_MINUTE  requests per client per minute (default 10)
+    CLOSE_PACK_RATE_PER_HOUR    requests across all clients per hour, per
+                                server instance (default 120)
 
 IMPORTANT: CORS is not access control, and the in-memory limiter below is
-per-process only. Before this API is exposed publicly, enforce rate and
-concurrency limits, a timeout and a cost ceiling at the server or edge;
-without them, keep uploads local.
+per-instance only: every serverless instance starts with empty counters, so
+it gives no global protection. Before this API is exposed publicly, enforce a
+per-client rate limit at the edge (Vercel WAF), and keep the timeout and the
+concurrency cap; without them, keep uploads local.
+
+On Vercel (VERCEL=1 at runtime) the client is identified by the x-real-ip
+header, which Vercel sets from the connecting address and does not let the
+client spoof; everywhere else forwarded-address headers are ignored.
 """
 
 import asyncio
@@ -38,6 +44,7 @@ import logging
 import os
 import secrets
 import sys
+import tempfile
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -52,6 +59,13 @@ from fastapi.responses import JSONResponse, Response
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:  # the engine lives at the repo root
     sys.path.insert(0, str(REPO_ROOT))
+
+# Vercel sets VERCEL=1 in every deployment, at build and at runtime.
+ON_VERCEL = os.environ.get("VERCEL") == "1"
+if ON_VERCEL:
+    # Only the temp directory is writable in a Vercel function; give
+    # matplotlib (imported by the engine below) a cache directory there.
+    os.environ.setdefault("MPLCONFIGDIR", os.path.join(tempfile.gettempdir(), "matplotlib"))
 
 from close_pack import inputs, report_run  # noqa: E402
 from close_pack.inputs import InputValidationError, MAX_FILE_BYTES  # noqa: E402
@@ -73,8 +87,8 @@ def _env_int(name: str, default: int) -> int:
 
 MAX_CONCURRENT = _env_int("CLOSE_PACK_MAX_CONCURRENT", 2)
 TIMEOUT_SECONDS = _env_int("CLOSE_PACK_TIMEOUT_SECONDS", 45)
-RATE_PER_MINUTE = _env_int("CLOSE_PACK_RATE_PER_MINUTE", 20)
-RATE_PER_HOUR = _env_int("CLOSE_PACK_RATE_PER_HOUR", 400)
+RATE_PER_MINUTE = _env_int("CLOSE_PACK_RATE_PER_MINUTE", 10)
+RATE_PER_HOUR = _env_int("CLOSE_PACK_RATE_PER_HOUR", 120)
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get(
     "CLOSE_PACK_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
 
@@ -190,9 +204,21 @@ class BodyLimitMiddleware:
 app.add_middleware(BodyLimitMiddleware)
 
 
+def _client_key(request: Request) -> str:
+    """Who to count a request against. Behind Vercel the socket peer is the
+    platform's proxy, so use x-real-ip, which Vercel overwrites with the
+    connecting address. Off Vercel a client could set that header itself, so
+    it is ignored and the socket address is used."""
+    if ON_VERCEL:
+        real = request.headers.get("x-real-ip", "").strip()
+        if real:
+            return real
+    return request.client.host if request.client else "unknown"
+
+
 def _check_rate(request: Request) -> Optional[Response]:
     now = time.monotonic()
-    host = request.client.host if request.client else "unknown"
+    host = _client_key(request)
     hits = _client_hits.setdefault(host, deque())
     while hits and now - hits[0] > 60:
         hits.popleft()

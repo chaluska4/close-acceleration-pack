@@ -2,7 +2,7 @@
 Unit tests for the variance engine (close_pack/variance.py).
 
 Run with: python -m unittest discover -s tests -v
-(No pytest dependency — keeps requirements.txt to pandas/openpyxl/matplotlib.)
+(No pytest dependency: the standard library unittest runner is enough.)
 
 Covers the three behaviors §4/§6 of the build spec call out explicitly:
     1. Waterfall components sum exactly to the total Operating Income variance.

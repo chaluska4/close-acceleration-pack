@@ -1,0 +1,43 @@
+# Deployment manifest for the report API on Vercel (Python runtime).
+# The dependency pins mirror requirements.txt exactly; see the note there.
+# Nothing here changes how the engine, CLI or tests run locally.
+
+[project]
+name = "close-acceleration-pack-api"
+version = "2.0.0"
+description = "Stateless report API for the Close Acceleration Pack. Synthetic data only."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas==2.3.3",
+    "numpy==2.0.2",
+    "python-dateutil==2.9.0.post0",
+    "pytz==2026.4",
+    "tzdata==2026.4",
+    "six==1.17.0",
+    "openpyxl==3.1.5",
+    "et_xmlfile==2.0.0",
+    "matplotlib==3.9.4",
+    "contourpy==1.3.0",
+    "cycler==0.12.1",
+    "fonttools==4.60.2",
+    "kiwisolver==1.4.7",
+    "packaging==26.3",
+    "pillow==13.0.0",
+    "pyparsing==3.3.3",
+    "fastapi==0.168.2",
+    "starlette==1.10.0",
+    "pydantic==2.13.5",
+    "pydantic_core==2.46.5",
+    "annotated-doc==0.0.5",
+    "annotated-types==0.7.0",
+    "typing-inspection==0.4.2",
+    "typing_extensions==4.16.0",
+    "opentelemetry-api==1.46.2",
+    "anyio==4.16.0",
+    "idna==3.20",
+    "python-multipart==0.0.36",
+    "defusedxml==0.7.1",
+]
+
+[tool.vercel]
+entrypoint = "app.main:app"

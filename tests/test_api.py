@@ -198,6 +198,28 @@ class TestLimitsAndCors(ApiCase):
         self.assertEqual(responses[-1].json()["error"]["code"], "rate_limited")
         self.assertEqual(responses[-1].headers["retry-after"], "60")
 
+    def test_forwarded_headers_cannot_dodge_the_limit_off_vercel(self):
+        with mock.patch.object(api, "ON_VERCEL", False), mock.patch.object(api, "RATE_PER_MINUTE", 3):
+            codes = [self.client.post("/v2/validate", files=files(CSV), headers={
+                "x-real-ip": f"203.0.113.{i}", "x-forwarded-for": f"198.51.100.{i}"}).status_code for i in range(5)]
+        self.assertEqual(codes, [200, 200, 200, 429, 429])
+
+    def test_on_vercel_each_client_ip_has_its_own_budget(self):
+        with mock.patch.object(api, "ON_VERCEL", True), mock.patch.object(api, "RATE_PER_MINUTE", 3):
+            a = [self.client.post("/v2/validate", files=files(CSV), headers={"x-real-ip": "203.0.113.7"}).status_code
+                 for _ in range(4)]
+            b = self.client.post("/v2/validate", files=files(CSV), headers={"x-real-ip": "203.0.113.8"}).status_code
+            # a missing header falls back to the socket address, never to a shared "unknown" bucket
+            c = self.client.post("/v2/validate", files=files(CSV)).status_code
+        self.assertEqual(a, [200, 200, 200, 429])
+        self.assertEqual((b, c), (200, 200))
+
+    def test_hourly_cap_is_shared_by_all_clients_of_an_instance(self):
+        with mock.patch.object(api, "ON_VERCEL", True), mock.patch.object(api, "RATE_PER_HOUR", 2):
+            codes = [self.client.post("/v2/validate", files=files(CSV), headers={"x-real-ip": f"203.0.113.{i}"}).status_code
+                     for i in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
     def test_cors_allows_only_exact_configured_origins(self):
         ok = self.client.options("/v2/generate", headers={"Origin": "http://localhost:5173",
                                                           "Access-Control-Request-Method": "POST"})
