@@ -87,11 +87,11 @@ export function Outputs() {
         }
       >
         <p className="mt-3 max-w-2xl text-[16px] leading-relaxed text-on-dark-2">
-          A KPI dashboard, variance analysis and close checklist {generated ? (report.kind === "upload" ? "generated from your file" : report.kind === "revised" ? "regenerated with the simulated marketing invoice" : "generated from the Beacon example") : "prebuilt from the Beacon sample"}, carrying the same numbers as these screens.
+          A KPI dashboard, variance analysis and close checklist {generated ? (report.kind === "upload" ? "generated from your file" : report.kind === "revised" ? "regenerated with the simulated marketing invoice" : "generated from the Beacon example") : "prebuilt from the Beacon sample"}, using the source report. What-if scenarios stay separate.
         </p>
         {report.kind === "revised" && state.comparison ? (
           <p className="mt-3 max-w-2xl text-[14px] text-on-dark-3">
-            The original and revised figures are compared on the <Link to="/scenarios" className="font-medium text-on-dark-2 underline underline-offset-4 hover:text-white">Scenarios page</Link>.
+            The original and revised figures are compared on the <Link to="/scenarios?example=invoice" className="font-medium text-on-dark-2 underline underline-offset-4 hover:text-white">Scenarios page</Link>.
           </p>
         ) : null}
         <div className="mt-6 flex flex-wrap items-center gap-3">

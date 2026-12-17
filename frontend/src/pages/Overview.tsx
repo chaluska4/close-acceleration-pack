@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Drivers } from "../components/overview/Drivers";
 import { PerformanceChart } from "../components/overview/PerformanceChart";
 import { RunStatus } from "../components/run/RunStatus";
@@ -70,6 +70,7 @@ function ExecutiveSummary({ report, selected, onSelect, changed, headingRef }: {
   report: Report; selected: string | null; onSelect: (k: string | null) => void; changed: boolean; headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const H = headline(report);
+  const vf = report.variance.comparisons.forecast.rows.find(r => r.line_item === "Operating Income")?.variance;
   return (
     <section aria-labelledby="finding-heading" className="on-dark bg-exec text-white">
       <div className="mx-auto grid max-w-[1240px] gap-8 px-5 pb-[72px] pt-6 sm:gap-10 sm:px-8 sm:pb-24 sm:pt-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16 lg:px-12 lg:pb-28 lg:pt-12">
@@ -87,6 +88,9 @@ function ExecutiveSummary({ report, selected, onSelect, changed, headingRef }: {
             ) : null}
           </p>
           <p className="mt-1.5 text-[14px] tabular-nums text-on-dark-3">Budget {formatCurrency(H.budget)}</p>
+          {vf != null && <p className="mt-2 text-[15px] font-medium tabular-nums text-on-dark-2">
+            {Math.abs(vf) < .005 ? "In line with forecast" : `${formatCurrency(Math.abs(vf))} ${vf > 0 ? "above" : "below"} forecast`}
+          </p>}
           {report.kind === "revised" ? (
             <p className="mt-4 inline-flex w-fit items-center gap-2 rounded-full border border-gold/40 px-3 py-1 text-[13px] text-[#E6CF9F]">
               <Icon name="scenarios" size={15} />Includes the simulated $1,000 marketing invoice
@@ -106,7 +110,7 @@ function ExecutiveSummary({ report, selected, onSelect, changed, headingRef }: {
  * service is configured. */
 function PrimaryActions({ report }: { report: Report }) {
   const { actions, busy, liveEnabled } = useReport();
-  const navigate = useNavigate();
+
   const explain = (
     <Link to="/variance" state={{ focus: "bridge" }} className={btn.ghostDark}>Explain variance</Link>
   );
@@ -127,19 +131,9 @@ function PrimaryActions({ report }: { report: Report }) {
     );
     support = "Automatically generate a KPI dashboard, variance analysis and close checklist.";
     extra = explain;
-  } else if (report.kind === "example") {
-    primary = (
-      <button type="button" className={btn.gold} data-run-trigger disabled={busy} onClick={() => { actions.runExample("marketing"); navigate("/scenarios"); }}>
-        <Icon name="scenarios" size={16} />Simulate a $1,000 marketing invoice
-      </button>
-    );
-    support = "Re-runs the Beacon example with one extra December invoice and compares the results.";
-    extra = explain;
-  } else if (report.kind === "revised") {
-    primary = <Link to="/outputs" className={btn.gold}>View revised reports<Icon name="arrow" size={16} /></Link>;
-    extra = <Link to="/scenarios" className={btn.ghostDark}>Compare original and revised</Link>;
   } else {
-    primary = <Link to="/outputs" className={btn.gold}>View reports<Icon name="arrow" size={16} /></Link>;
+    primary = <Link to="/scenarios" className={btn.gold}><Icon name="scenarios" size={16} />Model a scenario</Link>;
+    support = "Test revenue, gross margin and spending against this report. Actuals stay unchanged.";
     extra = explain;
   }
 
@@ -150,12 +144,12 @@ function PrimaryActions({ report }: { report: Report }) {
         {extra}
       </div>
       {support ? <p id="primary-support" className="mt-3 max-w-md text-[13.5px] leading-snug text-on-dark-3">{support}</p> : null}
-      {liveEnabled ? (
-        <p className="mt-2 flex flex-wrap gap-x-5">
-          <Link to="/import" className={quiet}><Icon name="import" size={16} />Import data</Link>
-          {report.kind === "upload" ? <Link to="/variance" className={quiet}>Variance analysis</Link> : null}
+      <p className="mt-2 flex flex-wrap gap-x-5">
+          {liveEnabled && <Link to="/import" className={quiet}><Icon name="import" size={16} />Import data</Link>}
+          {report.kind === "sample" && <Link to="/scenarios" className={quiet}><Icon name="scenarios" size={16} />Model a scenario</Link>}
+          {report.kind !== "sample" && <Link to="/outputs" className={quiet}>View reports</Link>}
+          {report.kind === "revised" && <Link to="/scenarios?example=invoice" className={quiet}>Compare invoice</Link>}
         </p>
-      ) : null}
       <div className="mt-3"><RunStatus origin="example" dark /></div>
     </div>
   );

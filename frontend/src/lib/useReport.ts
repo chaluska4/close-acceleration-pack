@@ -4,6 +4,7 @@
 
 import { createContext, useContext } from "react";
 import type { ApiIssue, Preview } from "./api";
+import type { Draft } from "./scenario";
 import type { Report } from "./report";
 
 export type Phase = "idle" | "selected" | "checking" | "checked" | "generating";
@@ -46,6 +47,7 @@ export interface RunState {
   fileStatus: FileStatus | null;
   preview: Preview | null;
   failure: RunFailure | null;
+  draft: Draft | null;
   active: Report;
   comparison: ExampleComparison | null;
   /** What the latest operation concerned: the selected file or a built-in
@@ -56,6 +58,7 @@ export interface RunState {
 export type ExampleKind = "baseline" | "marketing";
 
 export interface RunActions {
+  editDraft: (draft: Draft) => void;
   selectFile: (file: File | null) => void;
   check: () => void;
   generate: () => void;

@@ -38,9 +38,11 @@ import {
   type RunFailure,
   type RunState,
 } from "./useReport";
+import type { Draft } from "./scenario";
 import type { Preview } from "./api";
 
 type Action =
+  | { type: "draft"; draft: Draft }
   | { type: "select"; file: File }
   | { type: "busy"; phase: "checking" | "generating"; progress: string | null; fileStatus?: FileStatus; origin: "file" | "example" }
   | { type: "progress"; progress: string }
@@ -54,6 +56,8 @@ type Action =
 
 function reducer(state: RunState, action: Action): RunState {
   switch (action.type) {
+    case "draft":
+      return { ...state, draft: action.draft };
     case "select":
       // A new file invalidates earlier validation and any earlier error.
       return { ...state, phase: "selected", file: action.file, fileStatus: "selected", preview: null, failure: null, progress: null, origin: "file" };
@@ -71,7 +75,7 @@ function reducer(state: RunState, action: Action): RunState {
         phase: action.report.kind === "upload" ? "selected" : state.preview ? "checked" : state.file ? "selected" : "idle",
         progress: null,
         failure: null,
-        active: action.report,
+        active: action.report, draft: null,
         comparison: action.comparison,
         preview: action.report.kind === "upload" ? null : state.preview,
         fileStatus: action.report.kind === "upload" ? "generated" : state.fileStatus,
@@ -94,7 +98,7 @@ function reducer(state: RunState, action: Action): RunState {
     case "clear_file":
       return { ...state, phase: "idle", file: null, fileStatus: null, preview: null, failure: null, progress: null };
     case "reset":
-      return { phase: "idle", progress: null, file: null, fileStatus: null, preview: null, failure: null, active: action.sample, comparison: null, origin: null };
+      return { phase: "idle", progress: null, file: null, fileStatus: null, preview: null, failure: null, active: action.sample, draft: null, comparison: null, origin: null };
   }
 }
 
@@ -137,7 +141,7 @@ function checkFileLocally(file: File): string | null {
 
 const INITIAL: RunState = {
   phase: "idle", progress: null, file: null, fileStatus: null, preview: null, failure: null,
-  active: getSampleReport(), comparison: null, origin: null,
+  active: getSampleReport(), draft: null, comparison: null, origin: null,
 };
 
 export function ReportProvider({ children }: { children: ReactNode }) {
@@ -311,7 +315,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const actions = useMemo<RunActions>(
-    () => ({ selectFile, check, generate, runExample, retry, cancel, reset, dismissFailure }),
+    () => ({ editDraft: (draft) => dispatch({ type: "draft", draft }), selectFile, check, generate, runExample, retry, cancel, reset, dismissFailure }),
     [selectFile, check, generate, runExample, retry, cancel, reset, dismissFailure],
   );
   const busy = state.phase === "checking" || state.phase === "generating";

@@ -175,6 +175,7 @@ export function Import() {
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Link to="/" className={btn.primary}>View overview<Icon name="arrow" size={16} /></Link>
+                      <Link to="/scenarios" className={btn.secondary}>Model a scenario</Link>
                       <Link to="/outputs" className={btn.secondary}>Download reports</Link>
                       <button type="button" className={btn.secondary} onClick={() => actions.selectFile(null)}>Import another file</button>
                     </div>

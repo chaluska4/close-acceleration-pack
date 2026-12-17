@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Planning } from "./Planning";
+import { Link, useSearchParams } from "react-router-dom";
 import { RunStatus } from "../components/run/RunStatus";
 import { Icon } from "../design/icons";
 import { PageBand, Pill } from "../design/ui";
@@ -17,6 +18,11 @@ const pts2 = (d: number) => `${d < 0 ? "-" : "+"}${Math.abs(d * 100).toFixed(2)}
 const marketing = (r: Report) => rowOf(r, "budget", "Marketing")?.actual ?? null;
 
 export function Scenarios() {
+  const [query] = useSearchParams();
+  return query.get("example") === "invoice" ? <Invoice /> : <Planning />;
+}
+
+function Invoice() {
   const { report, state, actions, busy, liveEnabled } = useReport();
   const [confirm, setConfirm] = useState(false);
   const cmp = state.comparison && report.kind === "revised" ? state.comparison : null;
@@ -56,6 +62,7 @@ export function Scenarios() {
         <p className="mt-3 max-w-2xl text-[16px] leading-relaxed text-on-dark-2">
           {lede}
         </p>
+        <Link to="/scenarios" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-gold underline">Open scenario model</Link>
         {liveEnabled ? (
           <div className="mt-6 space-y-3">
             {!busy ? (

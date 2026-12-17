@@ -10,7 +10,7 @@ const STEPS = [
 ];
 
 const POINTS = [
-  "The screens and the workbooks come from the same calculation; the browser does not recalculate anything.",
+  "Reports come from the same engine as the Excel files. Scenarios model a single month locally, without changing the close or its workbooks.",
   "The operating income bridge is reconciled to the cent. If it does not reconcile, no report is produced.",
   "An uploaded file is processed by the report service and not saved by it. Generated workbooks exist only in this browser tab.",
   "Materiality (more than 5% or $10,000) and the 200 bps cost-of-sales check are model assumptions for this demo, not approved policies.",

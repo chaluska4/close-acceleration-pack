@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { LineDrawer } from "../components/variance/LineDrawer";
 import { PnlTable } from "../components/variance/PnlTable";
 import { WaterfallChart, WaterfallList } from "../components/variance/Waterfall";
@@ -72,7 +72,7 @@ export function Variance() {
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Segmented dark label="Compare actual with" value={basis} onChange={(b) => { setBasis(b); setLine(null); }}
             options={[{ key: "budget", label: "Budget" }, { key: "forecast", label: "Forecast" }]} />
-          <span className="text-[13px] text-on-dark-3">Narrative, drivers and table all follow this choice.</span>
+          <Link to="/scenarios" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-gold hover:underline"><Icon name="scenarios" size={17} />Model a scenario</Link>
         </div>
       </PageBand>
 
